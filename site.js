@@ -1,306 +1,316 @@
 (() => {
-  const cfg = window.HASEEB_CONFIG || {};
-  const SUPABASE_URL = cfg.SUPABASE_URL || "";
-  const SUPABASE_ANON_KEY = cfg.SUPABASE_ANON_KEY || "";
+  const $ = (id) => document.getElementById(id);
 
-  const topbar = document.getElementById("topbar");
-  const nav = document.getElementById("mainNav");
-  const navToggle = document.getElementById("navToggle");
-  const heroMedia = document.getElementById("heroMedia");
-  const heroTitle = document.getElementById("heroTitle");
-  const heroSubtitle = document.getElementById("heroSubtitle");
-  const heroDescription = document.getElementById("heroDescription");
-  const aboutText = document.getElementById("aboutText");
-  const watchShowreelBtn = document.getElementById("watchShowreelBtn");
-  const grid = document.getElementById("projectGrid");
-  const statusEl = document.getElementById("workStatus");
-  const modal = document.getElementById("mediaModal");
-  const modalStage = document.getElementById("modalStage");
-  const modalClose = document.getElementById("modalClose");
-  const briefForm = document.getElementById("briefForm");
-  const briefStatus = document.getElementById("briefStatus");
+  const BRIEF_NOTIFY_EMAIL = "a.hassib4@gmail.com";
 
-  let allWorks = [];
-  let activeShowreelUrl = "";
-  let previousFocus = null;
+  const topbar = $("topbar");
+  const navToggle = $("navToggle");
+  const mainNav = $("mainNav");
+  const watchShowreelBtn = $("watchShowreelBtn");
+  const heroMedia = $("heroMedia");
+  const heroTitleEl = $("heroTitle");
+  const heroSubtitleEl = $("heroSubtitle");
+  const heroDescEl = $("heroDescription");
+  const aboutTextEl = $("aboutText");
 
-  const db =
-    window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY
-      ? window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY)
-      : null;
+  const projectGrid = $("projectGrid");
+  const workStatus = $("workStatus");
+  const filterButtons = Array.from(document.querySelectorAll(".filter-btn"));
 
-  function syncHeader() {
+  const briefForm = $("briefForm");
+  const briefStatus = $("briefStatus");
+
+  const modal = $("mediaModal");
+  const modalStage = $("modalStage");
+  const modalClose = $("modalClose");
+
+  const yearEl = $("year");
+  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
+
+  function syncTopbar() {
     if (!topbar) return;
-    topbar.classList.toggle("scrolled", window.scrollY > 20);
+    topbar.classList.toggle("scrolled", window.scrollY > 24);
   }
-  syncHeader();
-  window.addEventListener("scroll", syncHeader, { passive: true });
+  window.addEventListener("scroll", syncTopbar, { passive: true });
+  syncTopbar();
 
-  if (navToggle && nav) {
+  if (navToggle && mainNav) {
     navToggle.addEventListener("click", () => {
-      const isOpen = nav.classList.toggle("open");
-      navToggle.setAttribute("aria-expanded", String(isOpen));
-      navToggle.textContent = isOpen ? "CLOSE −" : "MENU +";
-      document.body.classList.toggle("menu-open", isOpen);
+      const open = mainNav.classList.toggle("open");
+      navToggle.setAttribute("aria-expanded", String(open));
+      navToggle.textContent = open ? "CLOSE ✕" : "MENU +";
     });
-
-    nav.querySelectorAll("a").forEach((link) => {
-      link.addEventListener("click", () => {
-        nav.classList.remove("open");
+    mainNav.querySelectorAll("a").forEach((a) => {
+      a.addEventListener("click", () => {
+        mainNav.classList.remove("open");
         navToggle.setAttribute("aria-expanded", "false");
         navToggle.textContent = "MENU +";
-        document.body.classList.remove("menu-open");
       });
     });
   }
 
-  function getYouTubeId(url) {
-    if (!url) return "";
+  function isValidUrl(val) {
+    if (!val || typeof val !== "string") return false;
     try {
-      const parsed = new URL(url);
-      const host = parsed.hostname.toLowerCase();
+      const u = new URL(val.trim());
+      return u.protocol === "https:" || u.protocol === "http:";
+    } catch {
+      return false;
+    }
+  }
+
+  function getYouTubeId(url) {
+    if (!url || typeof url !== "string") return "";
+    try {
+      const u = new URL(url.trim());
+      const host = u.hostname.toLowerCase();
       if (host === "youtu.be" || host === "www.youtu.be") {
-        return parsed.pathname.split("/").filter(Boolean)[0] || "";
+        return u.pathname.split("/").filter(Boolean)[0] || "";
       }
       if (host.includes("youtube.com") || host.includes("youtube-nocookie.com")) {
-        if (parsed.pathname === "/watch") return parsed.searchParams.get("v") || "";
-        const parts = parsed.pathname.split("/").filter(Boolean);
+        if (u.pathname === "/watch") return u.searchParams.get("v") || "";
+        const parts = u.pathname.split("/").filter(Boolean);
         if (["embed", "shorts", "live"].includes(parts[0])) return parts[1] || "";
       }
-      return /^[A-Za-z0-9_-]{11}$/.test(url.trim()) ? url.trim() : "";
+      return "";
     } catch {
-      return /^[A-Za-z0-9_-]{11}$/.test(url.trim()) ? url.trim() : "";
+      return "";
     }
   }
 
-  function getMediaKind(work) {
-    const type = String(work.media_type || "").toLowerCase();
-    const url = String(work.media_url || "");
-    if (type === "image" || /\.(png|jpe?g|webp|gif|avif)(\?.*)?$/i.test(url)) {
-      return "image";
-    }
-    if (type === "video" || /\.(mp4|webm|ogg|mov)(\?.*)?$/i.test(url)) {
-      return "video";
-    }
-    if (type === "youtube" || getYouTubeId(url)) {
-      return "youtube";
-    }
-    return "link";
+  function getYouTubeEmbedUrl(url) {
+    const id = getYouTubeId(url);
+    if (!id) return "";
+    return `https://www.youtube-nocookie.com/embed/${encodeURIComponent(id)}?autoplay=1&rel=0`;
   }
 
-  function formatCategory(cat) {
-    const map = {
-      commercials: "Commercials",
-      television: "Television",
-      reels: "Reels",
-      breakdown: "Breakdown",
-      bts: "BTS"
-    };
-    const key = String(cat || "").toLowerCase();
-    return map[key] || String(cat || "Work").replace(/[-_]+/g, " ");
+  function getWorkThumbnail(w) {
+    if (w.thumbnail_url && isValidUrl(w.thumbnail_url)) return w.thumbnail_url.trim();
+    const ytId = getYouTubeId(w.media_url || "");
+    if (ytId) return `https://img.youtube.com/vi/${encodeURIComponent(ytId)}/hqdefault.jpg`;
+    if (w.media_type === "image" && w.media_url && isValidUrl(w.media_url)) {
+      return w.media_url.trim();
+    }
+    return "";
   }
 
-  function renderShowreelBackground(url) {
+  function setHeroTitleFormatted(rawTitle) {
+    if (!heroTitleEl) return;
+    const clean = String(rawTitle || "AHMED HASEEB").trim();
+    const parts = clean.split(/\s+/).filter(Boolean);
+    heroTitleEl.replaceChildren();
+    if (parts.length >= 2) {
+      const first = parts.slice(0, -1).join(" ");
+      const last = parts[parts.length - 1];
+      heroTitleEl.append(document.createTextNode(first + " "));
+      const span = document.createElement("span");
+      span.textContent = last;
+      heroTitleEl.appendChild(span);
+    } else {
+      heroTitleEl.textContent = clean;
+    }
+  }
+
+  let currentShowreelUrl = "";
+
+  function applyHeroBackdrop(showreelUrl) {
     if (!heroMedia) return;
     heroMedia.replaceChildren();
-    activeShowreelUrl = url || "";
-    const ytId = getYouTubeId(url);
+    const ytId = getYouTubeId(showreelUrl || "");
     if (ytId) {
-      const frame = document.createElement("iframe");
-      frame.src = `https://www.youtube.com/embed/${encodeURIComponent(
-        ytId
-      )}?autoplay=1&mute=1&controls=0&loop=1&playlist=${encodeURIComponent(
-        ytId
-      )}&playsinline=1&rel=0&modestbranding=1`;
-      frame.title = "Ahmed Haseeb Showreel";
-      frame.allow = "autoplay; encrypted-media; picture-in-picture";
-      frame.setAttribute("aria-hidden", "true");
-      heroMedia.appendChild(frame);
-      return;
-    }
-    if (url && /\.(mp4|webm|ogg)(\?.*)?$/i.test(url)) {
-      const video = document.createElement("video");
-      video.src = url;
-      video.autoplay = true;
-      video.muted = true;
-      video.loop = true;
-      video.playsInline = true;
-      heroMedia.appendChild(video);
+      const img = document.createElement("img");
+      img.src = `https://img.youtube.com/vi/${encodeURIComponent(ytId)}/maxresdefault.jpg`;
+      img.alt = "";
+      img.loading = "eager";
+      img.addEventListener(
+        "error",
+        () => {
+          img.src = `https://img.youtube.com/vi/${encodeURIComponent(ytId)}/hqdefault.jpg`;
+        },
+        { once: true }
+      );
+      heroMedia.appendChild(img);
+    } else if (showreelUrl && isValidUrl(showreelUrl)) {
+      const vid = document.createElement("video");
+      vid.src = showreelUrl.trim();
+      vid.muted = true;
+      vid.loop = true;
+      vid.autoplay = true;
+      vid.playsInline = true;
+      heroMedia.appendChild(vid);
     }
   }
 
-  function openModal(work) {
+  function openMediaModal(item) {
     if (!modal || !modalStage) return;
-    previousFocus = document.activeElement;
     modalStage.replaceChildren();
 
-    const kind = getMediaKind(work);
-    const url = String(work.media_url || "").trim();
+    const mediaType = item.media_type || (getYouTubeId(item.media_url) ? "youtube" : "image");
+    const url = (item.media_url || "").trim();
 
-    if (kind === "youtube") {
-      const ytId = getYouTubeId(url);
-      if (!ytId) return;
-      const frame = document.createElement("iframe");
-      frame.src = `https://www.youtube-nocookie.com/embed/${encodeURIComponent(
-        ytId
-      )}?autoplay=1&rel=0`;
-      frame.title = work.title || "Project Film";
-      frame.allow =
+    if (mediaType === "youtube") {
+      const embedUrl = getYouTubeEmbedUrl(url);
+      if (!embedUrl) return;
+      const iframe = document.createElement("iframe");
+      iframe.src = embedUrl;
+      iframe.title = item.title || "Showreel / Project video";
+      iframe.allow =
         "accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share";
-      frame.allowFullscreen = true;
-      modalStage.appendChild(frame);
-    } else if (kind === "video") {
+      iframe.allowFullscreen = true;
+      modalStage.appendChild(iframe);
+    } else if (mediaType === "video") {
+      if (!isValidUrl(url)) return;
       const video = document.createElement("video");
       video.src = url;
       video.controls = true;
       video.autoplay = true;
       video.playsInline = true;
       modalStage.appendChild(video);
-    } else if (kind === "image") {
+    } else {
+      if (!isValidUrl(url)) return;
       const img = document.createElement("img");
       img.src = url;
-      img.alt = work.title || "Project Frame";
+      img.alt = item.title || "Project frame";
       modalStage.appendChild(img);
-    } else if (url) {
-      window.open(url, "_blank", "noopener,noreferrer");
-      return;
     }
 
     modal.classList.add("open");
     modal.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
-    if (modalClose) modalClose.focus();
+    modalClose?.focus();
   }
 
-  function closeModal() {
+  function closeMediaModal() {
     if (!modal || !modalStage) return;
     modal.classList.remove("open");
     modal.setAttribute("aria-hidden", "true");
     modalStage.replaceChildren();
     document.body.style.overflow = "";
-    if (previousFocus && typeof previousFocus.focus === "function") {
-      previousFocus.focus();
-    }
   }
 
-  if (watchShowreelBtn) {
-    watchShowreelBtn.addEventListener("click", () => {
-      if (activeShowreelUrl) {
-        openModal({
-          title: "Ahmed Haseeb — Director of Photography Showreel",
-          media_url: activeShowreelUrl
-        });
-      } else {
-        const workSec = document.getElementById("work");
-        if (workSec) workSec.scrollIntoView({ behavior: "smooth" });
-      }
-    });
-  }
-
-  if (modalClose) modalClose.addEventListener("click", closeModal);
+  if (modalClose) modalClose.addEventListener("click", closeMediaModal);
   if (modal) {
     modal.addEventListener("click", (e) => {
-      if (e.target === modal) closeModal();
+      if (e.target === modal) closeMediaModal();
     });
   }
   document.addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && modal && modal.classList.contains("open")) {
-      closeModal();
+    if (e.key === "Escape" && modal?.classList.contains("open")) {
+      closeMediaModal();
     }
   });
 
-  function buildProjectCard(work, index) {
-    const card = document.createElement("article");
-    card.className = "project-card";
-    card.dataset.category = String(work.category || "commercials").toLowerCase();
+  let allWorks = [];
+  let activeFilter = "all";
 
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "project-thumb-btn";
-    btn.setAttribute("aria-label", `Open ${work.title || "project"}`);
+  function renderWorks() {
+    if (!projectGrid) return;
+    projectGrid.replaceChildren();
 
-    const kind = getMediaKind(work);
-    const ytId = getYouTubeId(work.media_url || "");
-    const thumbSrc =
-      work.thumbnail_url ||
-      (ytId ? `https://img.youtube.com/vi/${encodeURIComponent(ytId)}/hqdefault.jpg` : "") ||
-      (kind === "image" ? work.media_url : "");
+    const list =
+      activeFilter === "all"
+        ? allWorks
+        : allWorks.filter((w) => String(w.category || "").toLowerCase() === activeFilter);
 
-    if (thumbSrc) {
-      const img = document.createElement("img");
-      img.src = thumbSrc;
-      img.alt = work.title || "Project thumbnail";
-      img.loading = "lazy";
-      img.onerror = () => {
-        if (ytId && img.src.includes("hqdefault.jpg")) {
-          img.src = `https://img.youtube.com/vi/${encodeURIComponent(ytId)}/mqdefault.jpg`;
+    if (!list.length) {
+      if (workStatus) {
+        workStatus.textContent =
+          activeFilter === "all"
+            ? "No published works yet. Add projects from the Admin Control Room."
+            : `No published works in "${activeFilter}" yet.`;
+      }
+      return;
+    }
+
+    if (workStatus) {
+      workStatus.textContent =
+        activeFilter === "all"
+          ? `Showing ${list.length} published project(s).`
+          : `Showing ${list.length} project(s) in ${activeFilter}.`;
+    }
+
+    list.forEach((w) => {
+      const card = document.createElement("article");
+      card.className = "project-card";
+      card.tabIndex = 0;
+      card.setAttribute("role", "button");
+      card.setAttribute("aria-label", `Preview ${w.title || "project"}`);
+
+      const thumbWrap = document.createElement("div");
+      thumbWrap.className = "project-thumb";
+
+      const thumbUrl = getWorkThumbnail(w);
+      if (thumbUrl) {
+        const img = document.createElement("img");
+        img.src = thumbUrl;
+        img.alt = w.title || "Project thumbnail";
+        img.loading = "lazy";
+        thumbWrap.appendChild(img);
+      } else {
+        const fallback = document.createElement("div");
+        fallback.className = "thumb-fallback";
+        fallback.textContent = String(w.media_type || "MEDIA").toUpperCase();
+        thumbWrap.appendChild(fallback);
+      }
+
+      const playBadge = document.createElement("span");
+      playBadge.className = "play-badge";
+      playBadge.textContent = w.media_type === "image" ? "VIEW ↗" : "PLAY ▶";
+      thumbWrap.appendChild(playBadge);
+
+      const body = document.createElement("div");
+      body.className = "project-body";
+
+      const cat = document.createElement("span");
+      cat.className = "project-cat";
+      cat.textContent = String(w.category || "work").toUpperCase();
+
+      const title = document.createElement("h3");
+      title.className = "project-title";
+      title.textContent = w.title || "Untitled Project";
+
+      body.append(cat, title);
+
+      if (w.description) {
+        const desc = document.createElement("p");
+        desc.className = "project-desc";
+        desc.textContent = w.description;
+        body.appendChild(desc);
+      }
+
+      card.append(thumbWrap, body);
+
+      const triggerOpen = () => openMediaModal(w);
+      card.addEventListener("click", triggerOpen);
+      card.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          triggerOpen();
         }
-      };
-      btn.appendChild(img);
-    }
+      });
 
-    if (kind === "youtube" || kind === "video") {
-      const badge = document.createElement("span");
-      badge.className = "play-badge";
-      badge.setAttribute("aria-hidden", "true");
-      btn.appendChild(badge);
-    }
-
-    btn.addEventListener("click", () => openModal(work));
-
-    const info = document.createElement("div");
-    info.className = "project-info";
-
-    const titleEl = document.createElement("h3");
-    titleEl.className = "project-title";
-    const numSpan = document.createElement("span");
-    numSpan.className = "project-idx";
-    numSpan.textContent = String(index + 1).padStart(2, "0");
-    titleEl.append(numSpan, document.createTextNode(work.title || "Untitled Work"));
-
-    const catEl = document.createElement("span");
-    catEl.className = "project-cat";
-    catEl.textContent = formatCategory(card.dataset.category);
-
-    info.append(titleEl, catEl);
-    card.append(btn, info);
-
-    if (work.description) {
-      const descEl = document.createElement("p");
-      descEl.className = "project-desc";
-      descEl.textContent = work.description;
-      card.appendChild(descEl);
-    }
-
-    return card;
+      projectGrid.appendChild(card);
+    });
   }
 
-  function applyFilter(filterKey) {
-    document.querySelectorAll(".filter-btn").forEach((b) => {
-      b.setAttribute("aria-pressed", String(b.dataset.filter === filterKey));
+  filterButtons.forEach((btn) => {
+    btn.addEventListener("click", () => {
+      activeFilter = btn.dataset.filter || "all";
+      filterButtons.forEach((b) => {
+        b.setAttribute("aria-pressed", String(b === btn));
+      });
+      renderWorks();
     });
-
-    let visibleCount = 0;
-    grid.querySelectorAll(".project-card").forEach((card) => {
-      const match = filterKey === "all" || card.dataset.category === filterKey;
-      card.hidden = !match;
-      if (match) visibleCount++;
-    });
-
-    if (!allWorks.length) return;
-    if (statusEl) {
-      statusEl.textContent =
-        visibleCount === 0
-          ? "No published works in this category yet."
-          : `Showing ${visibleCount} of ${allWorks.length} published work${
-              allWorks.length === 1 ? "" : "s"
-            }.`;
-    }
-  }
-
-  document.querySelectorAll(".filter-btn").forEach((btn) => {
-    btn.addEventListener("click", () => applyFilter(btn.dataset.filter || "all"));
   });
+
+  const cfg = window.HASEEB_CONFIG || {};
+  const SUPABASE_URL = cfg.SUPABASE_URL || "";
+  const SUPABASE_ANON_KEY = cfg.SUPABASE_ANON_KEY || "";
+
+  let db = null;
+  if (window.supabase && SUPABASE_URL && SUPABASE_ANON_KEY) {
+    db = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  }
 
   async function loadSiteSettings() {
     if (!db) return;
@@ -312,40 +322,26 @@
         .maybeSingle();
       if (error || !data) return;
 
-      if (data.hero_subtitle && heroSubtitle) heroSubtitle.textContent = data.hero_subtitle;
-      if (data.hero_description && heroDescription) {
-        heroDescription.textContent = data.hero_description;
-      }
-      if (data.about_text && aboutText) aboutText.textContent = data.about_text;
-      if (data.showreel_url) renderShowreelBackground(data.showreel_url);
-
-      if (data.hero_title && heroTitle) {
-        const parts = String(data.hero_title).trim().split(/\s+/);
-        if (parts.length > 1) {
-          const last = parts.pop();
-          heroTitle.innerHTML = "";
-          heroTitle.append(
-            document.createTextNode(parts.join(" ")),
-            document.createElement("span")
-          );
-          heroTitle.querySelector("span").textContent = last;
-        }
+      if (data.hero_title) setHeroTitleFormatted(data.hero_title);
+      if (data.hero_subtitle && heroSubtitleEl) heroSubtitleEl.textContent = data.hero_subtitle;
+      if (data.hero_description && heroDescEl) heroDescEl.textContent = data.hero_description;
+      if (data.about_text && aboutTextEl) aboutTextEl.textContent = data.about_text;
+      if (data.showreel_url) {
+        currentShowreelUrl = data.showreel_url.trim();
+        applyHeroBackdrop(currentShowreelUrl);
       }
     } catch {
-      // Keep default copy on network issue
+      // Fallback to default static hero/about copy
     }
   }
 
   async function loadPublishedWorks() {
-    if (!grid) return;
     if (!db) {
-      if (statusEl) {
-        statusEl.textContent =
-          "Database connection is not configured yet. Please verify config.js.";
+      if (workStatus) {
+        workStatus.textContent = "Configure Supabase in config.js to load portfolio works.";
       }
       return;
     }
-
     try {
       const { data, error } = await db
         .from("works")
@@ -353,84 +349,120 @@
         .eq("is_published", true)
         .order("sort_order", { ascending: true })
         .order("created_at", { ascending: false });
-
       if (error) throw error;
-
       allWorks = data || [];
-      grid.replaceChildren();
+      renderWorks();
+    } catch (err) {
+      if (workStatus) {
+        workStatus.textContent = err?.message || "Could not load published works.";
+      }
+    }
+  }
 
-      if (!allWorks.length) {
-        if (statusEl) {
-          statusEl.textContent =
-            "Portfolio archive is ready. Add and publish works from the Admin dashboard.";
-        }
+  if (watchShowreelBtn) {
+    watchShowreelBtn.addEventListener("click", () => {
+      if (currentShowreelUrl) {
+        const isYt = Boolean(getYouTubeId(currentShowreelUrl));
+        openMediaModal({
+          title: "Ahmed Haseeb — Showreel",
+          media_type: isYt ? "youtube" : "video",
+          media_url: currentShowreelUrl
+        });
         return;
       }
-
-      allWorks.forEach((w, i) => grid.appendChild(buildProjectCard(w, i)));
-      applyFilter("all");
-    } catch {
-      allWorks = [];
-      grid.replaceChildren();
-      if (statusEl) {
-        statusEl.textContent =
-          "Could not load published works right now. Please try refreshing the page.";
+      const firstVideo = allWorks.find((w) => w.media_type === "youtube" || w.media_type === "video");
+      if (firstVideo) {
+        openMediaModal(firstVideo);
+      } else if (briefStatus) {
+        document.getElementById("work")?.scrollIntoView({ behavior: "smooth" });
       }
+    });
+  }
+
+  async function sendEmailNotification(payload) {
+    if (!BRIEF_NOTIFY_EMAIL) return false;
+    try {
+      const res = await fetch(`https://formsubmit.co/ajax/${encodeURIComponent(BRIEF_NOTIFY_EMAIL)}`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Accept: "application/json"
+        },
+        body: JSON.stringify({
+          _subject: `New Project Brief — ${payload.client_name} (${payload.project_type})`,
+          Name: payload.client_name,
+          Company_or_Agency: payload.company_or_agency || "—",
+          Contact: payload.contact_info,
+          Production_Type: payload.project_type,
+          Timeline: payload.shoot_dates || "—",
+          Budget: payload.budget_range || "To be discussed",
+          Brief_Details: payload.brief_details
+        })
+      });
+      return res.ok;
+    } catch {
+      return false;
     }
   }
 
   if (briefForm) {
     briefForm.addEventListener("submit", async (e) => {
       e.preventDefault();
-      if (!db) {
-        if (briefStatus) {
-          briefStatus.textContent = "Database connection is not ready.";
-          briefStatus.className = "brief-status err";
-        }
+      if (!briefStatus) return;
+
+      const submitBtn = briefForm.querySelector('button[type="submit"]');
+      const clientName = $("briefName")?.value.trim() || "";
+      const company = $("briefCompany")?.value.trim() || "";
+      const contactInfo = $("briefContact")?.value.trim() || "";
+      const projectType = $("briefType")?.value || "Commercial";
+      const shootDates = $("briefTimeline")?.value.trim() || "";
+      const budgetRange = $("briefBudget")?.value || "";
+      const briefDetails = $("briefDetails")?.value.trim() || "";
+
+      if (!clientName || !contactInfo || !briefDetails) {
+        briefStatus.textContent = "Please fill in your name, contact info, and project brief.";
+        briefStatus.className = "brief-status err";
         return;
       }
 
-      const submitBtn = briefForm.querySelector('button[type="submit"]');
-      if (submitBtn) submitBtn.disabled = true;
-      if (briefStatus) {
-        briefStatus.textContent = "Sending project brief...";
-        briefStatus.className = "brief-status";
+      if (!db) {
+        briefStatus.textContent = "Brief submission is unavailable until Supabase is configured.";
+        briefStatus.className = "brief-status err";
+        return;
       }
 
+      if (submitBtn) submitBtn.disabled = true;
+      briefStatus.textContent = "Submitting project brief...";
+      briefStatus.className = "brief-status";
+
       const payload = {
-        client_name: document.getElementById("briefName")?.value.trim() || "",
-        company_or_agency: document.getElementById("briefCompany")?.value.trim() || null,
-        contact_info: document.getElementById("briefContact")?.value.trim() || "",
-        project_type: document.getElementById("briefType")?.value || "Commercial",
-        shoot_dates: document.getElementById("briefTimeline")?.value.trim() || null,
-        budget_range: document.getElementById("briefBudget")?.value || null,
-        brief_details: document.getElementById("briefDetails")?.value.trim() || ""
+        client_name: clientName,
+        company_or_agency: company || null,
+        contact_info: contactInfo,
+        project_type: projectType,
+        shoot_dates: shootDates || null,
+        budget_range: budgetRange || null,
+        brief_details: briefDetails
       };
 
       try {
         const { error } = await db.from("briefs").insert(payload);
         if (error) throw error;
+
+        await sendEmailNotification(payload);
+
         briefForm.reset();
-        if (briefStatus) {
-          briefStatus.textContent =
-            "Project brief received. Ahmed Haseeb will review your details and reach out.";
-          briefStatus.className = "brief-status ok";
-        }
-      } catch {
-        if (briefStatus) {
-          briefStatus.textContent =
-            "Could not submit brief right now. Please try again in a moment.";
-          briefStatus.className = "brief-status err";
-        }
+        briefStatus.textContent =
+          "Project brief received. Ahmed Haseeb will review your details and reach out.";
+        briefStatus.className = "brief-status ok";
+      } catch (err) {
+        briefStatus.textContent = err?.message || "Could not submit brief. Please try again.";
+        briefStatus.className = "brief-status err";
       } finally {
         if (submitBtn) submitBtn.disabled = false;
       }
     });
   }
 
-  const yearEl = document.getElementById("year");
-  if (yearEl) yearEl.textContent = String(new Date().getFullYear());
-
-  loadSiteSettings();
-  loadPublishedWorks();
+  Promise.all([loadSiteSettings(), loadPublishedWorks()]);
 })();
