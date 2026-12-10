@@ -32,7 +32,7 @@
     <section id="loginView" class="panel login-box">
       <h2>ADMIN LOGIN</h2>
       <p class="lead">Sign in with your Supabase admin account.</p>
-      <form id="loginForm">
+      <form id="loginForm" onsubmit="return false;">
         <label for="loginEmail">Email *</label>
         <input id="loginEmail" type="email" autocomplete="username" required placeholder="admin@domain.com">
 
@@ -52,7 +52,7 @@
             <h2>SHOWREEL &amp; DESCRIPTION</h2>
           </div>
         </div>
-        <form id="settingsForm">
+        <form id="settingsForm" onsubmit="return false;">
           <div class="grid-2">
             <div>
               <label for="heroTitleInput">Hero Title</label>
@@ -91,7 +91,7 @@
           <button id="cancelEditBtn" class="btn secondary small hidden" type="button">Cancel Edit</button>
         </div>
 
-        <form id="workForm">
+        <form id="workForm" onsubmit="return false;">
           <div class="grid-2">
             <div>
               <label for="workTitle">Project Title *</label>
@@ -222,4 +222,13 @@
         <p id="briefsStatus" class="status" role="status" aria-live="polite"></p>
         <div id="briefsList" class="brief-list"></div>
       </section>
-    </section
+    </section>
+  </main>
+
+  <footer style="text-align:center; padding:24px 16px; border-top:1px solid rgba(244,241,234,0.14); color:#a5a29c; font-size:10px; letter-spacing:0.16em; text-transform:uppercase;">
+    POWERED BY VOID
+  </footer>
+
+  <script src="admin.js"></script>
+</body>
+</html>
