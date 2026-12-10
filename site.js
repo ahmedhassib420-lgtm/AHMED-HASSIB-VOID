@@ -253,6 +253,11 @@
         thumbWrap.appendChild(fallback);
       }
 
+      const sig = document.createElement("span");
+      sig.className = "thumb-signature";
+      sig.textContent = "DOP · Ahmed Haseeb";
+      thumbWrap.appendChild(sig);
+
       const playBadge = document.createElement("span");
       playBadge.className = "play-badge";
       playBadge.textContent = w.media_type === "image" ? "VIEW ↗" : "PLAY ▶";
@@ -269,11 +274,7 @@
       title.className = "project-title";
       title.textContent = w.title || "Untitled Project";
 
-      const sign = document.createElement("p");
-      sign.className = "project-desc project-sig";
-      sign.textContent = "DOP · AHMED HASEEB";
-
-      body.append(cat, title, sign);
+      body.append(cat, title);
       card.append(thumbWrap, body);
 
       const triggerOpen = () => openMediaModal(w);
