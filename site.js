@@ -269,15 +269,11 @@
       title.className = "project-title";
       title.textContent = w.title || "Untitled Project";
 
-      body.append(cat, title);
+      const sign = document.createElement("p");
+      sign.className = "project-desc project-sig";
+      sign.textContent = "DOP · AHMED HASEEB";
 
-      if (w.description) {
-        const desc = document.createElement("p");
-        desc.className = "project-desc";
-        desc.textContent = w.description;
-        body.appendChild(desc);
-      }
-
+      body.append(cat, title, sign);
       card.append(thumbWrap, body);
 
       const triggerOpen = () => openMediaModal(w);
